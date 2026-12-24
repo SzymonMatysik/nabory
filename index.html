@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pl" data-mode="static">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nabory</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap masthead-row">
+      <a class="brand" href="#oferty">Nabory<span class="dot">.</span></a>
+      <nav class="tabs" role="tablist">
+        <a href="#oferty" data-tab="oferty" class="tab">Oferty <span class="count" id="tab-count-offers"></span></a>
+      </nav>
+      <div class="dateline" id="dateline"></div>
+    </div>
+  </header>
+
+  <!-- ZAKŁADKA: OFERTY -->
+  <main id="view-oferty" class="wrap view">
+    <aside class="filters" id="filters">
+      <section>
+        <h4>Sektor</h4>
+        <label><input type="radio" name="sector" value="public" checked> Budżetowe <span class="n" data-n="sector-public"></span></label>
+        <label><input type="radio" name="sector" value="private"> Prywatne <span class="n" data-n="sector-private"></span></label>
+        <label><input type="radio" name="sector" value="all"> Wszystkie <span class="n" data-n="sector-all"></span></label>
+      </section>
+      <section>
+        <h4>Kierunek</h4>
+        <label><input type="checkbox" name="dir" value="fin-public" checked> Finanse i należności</label>
+        <label><input type="checkbox" name="dir" value="compliance" checked> Kontrola i compliance</label>
+        <label><input type="checkbox" name="dir" value="private" checked> AR/AP (prywatne)</label>
+      </section>
+      <section>
+        <h4>Miejsce</h4>
+        <label><input type="checkbox" name="mode" value="city" checked> Kraków i okolice</label>
+        <label><input type="checkbox" name="mode" value="remote" checked> Zdalnie, cała Polska</label>
+      </section>
+      <section>
+        <h4>Wynagrodzenie</h4>
+        <label><input type="checkbox" id="f-salary" checked> min. <span id="min-netto">4 500</span> zł netto</label>
+        <label><input type="checkbox" id="f-nosalary" checked> pokaż bez podanej kwoty</label>
+      </section>
+      <section>
+        <h4>Dopasowanie</h4>
+        <label class="range"><input type="range" id="f-score" min="0" max="80" step="5" value="25"> od <b id="f-score-v">25</b>%</label>
+      </section>
+      <section>
+        <h4>Źródło</h4>
+        <div id="f-sources"></div>
+      </section>
+      <section>
+        <h4>Pokaż</h4>
+        <label><input type="checkbox" id="f-saved"> tylko zapisane</label>
+        <label><input type="checkbox" id="f-hidden"> także ukryte</label>
+      </section>
+    </aside>
+
+    <section class="results">
+      <div class="searchbar">
+        <input id="q" type="search" placeholder="Szukaj w wynikach: stanowisko, urząd, słowo z wymagań…" autocomplete="off">
+        <select id="sort" aria-label="Sortowanie">
+          <option value="score">wg dopasowania</option>
+          <option value="deadline">wg terminu</option>
+          <option value="new">najnowsze</option>
+          <option value="salary">wg pensji</option>
+        </select>
+        <button id="refresh" class="btn">Odśwież oferty</button>
+      </div>
+      <div class="status" id="status"></div>
+      <ol class="offers" id="offers"></ol>
+    </section>
+  </main>
+
+  <template id="tpl-offer">
+    <li class="offer">
+      <div class="offer-head">
+        <a class="offer-title" target="_blank" rel="noopener"></a>
+        <span class="score"></span>
+      </div>
+      <div class="offer-meta"></div>
+      <div class="offer-why"></div>
+      <div class="offer-foot">
+        <span class="offer-source"></span>
+        <span class="offer-actions">
+          <a class="act act-cv" hidden>CV gotowe →</a>
+          <button class="act act-details">szczegóły</button>
+          <button class="act act-save">zapisz</button>
+          <button class="act act-hide">ukryj</button>
+        </span>
+      </div>
+      <div class="offer-details" hidden></div>
+    </li>
+  </template>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
