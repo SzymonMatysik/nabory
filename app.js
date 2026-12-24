@@ -2,6 +2,8 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 import { sheet, esc, rich } from './cv-render.js';
+import { autoVersion } from './cv-auto.js';
+import { decryptBundle } from './cv-crypto.js';
 const api = (p, o) => fetch(p, o).then(r => r.json());
 // Tryb statyczny (GitHub Pages): dane z plików JSON, oznaczenia i dane osobowe tylko w przeglądarce.
 const STATIC = document.documentElement.dataset.mode === 'static';
@@ -13,15 +15,23 @@ const store = {
 const data = {
   offers: () => api(STATIC ? 'data/offers.json' : '/api/offers'),
   meta: () => api(STATIC ? 'data/meta.json' : '/api/meta'),
-  cv: () => STATIC ? Promise.resolve({ base: null, versions: [] }) : api('/api/cv'),
-  version: id => STATIC ? fetch(`data/cv/${safeId(id)}.json`).then(r => r.ok ? r.json() : { error: 'Brak wersji CV dla tej oferty' }) : api(`/api/cv/${encodeURIComponent(id)}`),
+  cv: () => STATIC ? Promise.resolve({ base: null, versions: [], locked: true }) : api('/api/cv'),
+  // Ręczna wersja (jeśli jest) albo wersja automatyczna z bazowego CV.
+  version: async id => {
+    let r = STATIC ? (state.cv.bundle?.versions?.[id] ? { version: state.cv.bundle.versions[id] } : { error: 1 })
+      : await api(`/api/cv/${encodeURIComponent(id)}`);
+    if (!r.error) return r;
+    const offer = state.offers.find(o => o.id === id || o.alsoIn?.some(x => x.id === id));
+    if (!offer || !state.cv.base) return { error: 'Nie znaleziono oferty dla tego CV.' };
+    return { version: autoVersion(state.cv.base, offer, state.keywords), offer };
+  },
 };
 // Dane osobowe w CV: na stronie publicznej puste, uzupełniane lokalnie (nigdy nie wysyłane).
 const ME_KEY = 'nabory-me';
 function withMe(cv) {
   const me = store.get(ME_KEY, {});
-  if (!STATIC && !me.name) return cv;
-  return { ...cv, name: me.name || cv.name || 'Imię Nazwisko',
+  if (!me.name) return cv;
+  return { ...cv, name: me.name,
     contact: [me.phone && `tel. ${me.phone}`, me.email].filter(Boolean).length ? [me.phone && `tel. ${me.phone}`, me.email].filter(Boolean) : cv.contact };
 }
 // Linki pochodzą z zewnętrznych stron: przepuszczamy tylko http(s).
@@ -157,7 +167,8 @@ function offerEl(o) {
   if (o.sector === 'private') src.classList.add('private');
 
   const cvId = [o.id, ...(o.alsoIn || []).map(x => x.id)].find(id => state.cvIds.has(id));
-  if (cvId) { const c = $('.act-cv', li); c.hidden = false; c.href = `#cv/${encodeURIComponent(cvId)}`; }
+  const c = $('.act-cv', li);
+  if ($('#view-cv')) { c.hidden = false; c.href = `#cv/${encodeURIComponent(cvId || o.id)}`; c.textContent = cvId ? 'CV gotowe →' : 'CV →'; if (!cvId) c.classList.add('auto'); }
   const save = $('.act-save', li), hide = $('.act-hide', li);
   if (o.mark === 'saved') { save.classList.add('on'); save.textContent = 'zapisane ★'; }
   if (o.mark === 'hidden') hide.textContent = 'przywróć';
@@ -216,6 +227,7 @@ function renderCvList() {
 async function showCv(id) {
   $$('.cv-link').forEach(a => a.classList.toggle('active', a.dataset.id === id));
   const main = $('#cv-main');
+  if (STATIC && state.cv.locked) return showUnlock(main, id);
   if (id === 'base') {
     const b = state.cv.base;
     main.innerHTML = b ? `<div class="cv-toolbar"><h2>Wersja bazowa</h2>${pdfButton('base')}</div>${meForm()}${sheet(withMe(b))}`
@@ -227,6 +239,7 @@ async function showCv(id) {
   const r = await data.version(id);
   if (r.error) { main.innerHTML = `<p class="empty">${esc(r.error)}</p>`; return; }
   const v = r.version, o = r.offer || v.offer;
+  if (v.auto) $$('.cv-link').forEach(a => a.classList.remove('active'));
   const cov = v.coverage || [];
   const n = s => cov.filter(c => c.status === s).length;
   const ICON = { met: '✓', partial: '~', missing: '✗' };
@@ -235,8 +248,9 @@ async function showCv(id) {
       <h2>${esc(v.offer.title)}</h2>
       <a class="btn ghost" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">Ogłoszenie ↗</a>
       <label class="act"><input type="checkbox" id="show-marks" checked> pokaż zmiany</label>
-      ${pdfButton(id)}
+      ${pdfButton(id, v.auto)}
     </div>
+    ${v.auto ? '<p class="auto-note">Wersja automatyczna, ułożona z CV bazowego pod słowa z ogłoszenia. Przejrzyj ją przed wysłaniem.</p>' : ''}
     <p class="cv-summary">${esc(v.offer.employer)}${v.offer.deadline ? ' · termin: ' + esc(v.offer.deadline) : ''} · wygenerowano ${new Date(v.createdAt).toLocaleDateString('pl-PL')}</p>
     <div class="cv-panels">
       <div class="panel">
@@ -257,13 +271,44 @@ async function showCv(id) {
   wireCv(main, id, v.cv, v.offer);
 }
 
-const pdfButton = id => STATIC ? `<button class="btn" data-pdf>Pobierz PDF</button>` : `<a class="btn" href="/api/cv/${encodeURIComponent(id)}/pdf" download>Pobierz PDF</a>`;
+const pdfButton = (id, auto) => STATIC || auto ? `<button class="btn" data-pdf>Pobierz PDF</button>` : `<a class="btn" href="/api/cv/${encodeURIComponent(id)}/pdf" download>Pobierz PDF</a>`;
+
+const UNLOCK_KEY = 'nabory-cv-pass';
+function showUnlock(main, id) {
+  main.innerHTML = `<form class="unlock panel" autocomplete="on">
+    <h3>CV jest zabezpieczone hasłem</h3>
+    <p class="cv-summary">Dane są zaszyfrowane i odszyfrowują się tylko w tej przeglądarce.</p>
+    <input type="password" name="password" placeholder="Hasło" autocomplete="current-password" required>
+    <label class="act"><input type="checkbox" name="remember"> zapamiętaj na tym urządzeniu</label>
+    <button class="btn">Otwórz</button>
+    <p class="unlock-err" hidden>Złe hasło.</p>
+  </form>`;
+  const f = $('form', main);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const ok = await unlock(f.password.value, f.remember.checked);
+    if (ok) showCv(id); else $('.unlock-err', main).hidden = false;
+  };
+}
+
+async function unlock(password, remember) {
+  try {
+    const enc = await fetch('data/cv.enc.json').then(r => r.json());
+    const bundle = await decryptBundle(enc, password);
+    state.cv = { base: bundle.base, versions: bundle.list, bundle, locked: false };
+    state.keywords = bundle.keywords;
+    state.cvIds = new Set(bundle.list.map(v => v.offerId));
+    try { (remember ? localStorage : sessionStorage).setItem(UNLOCK_KEY, password); } catch {}
+    renderCvList(); render();
+    return true;
+  } catch { return false; }
+}
 
 function meForm() {
   if (!STATIC) return '';
   const me = store.get(ME_KEY, {});
-  return `<details class="panel me" ${me.name ? '' : 'open'}>
-    <summary>Twoje dane w CV <small>(zapisywane tylko w tej przeglądarce, nie trafiają na serwer)</small></summary>
+  return `<details class="panel me">
+    <summary>Zmień dane kontaktowe w CV <small>(opcjonalnie, zapisywane tylko w tej przeglądarce)</small></summary>
     <div class="me-row">
       <input name="name" placeholder="Imię i nazwisko" value="${esc(me.name || '')}">
       <input name="phone" placeholder="Telefon" value="${esc(me.phone || '')}">
@@ -315,6 +360,8 @@ async function load() {
   state.offers = offers; state.meta = meta; state.cv = cv;
   Object.assign(SOURCE_NAMES, meta.sourceNames);
   state.cvIds = new Set(cv.versions.map(v => v.offerId));
+  state.keywords = meta.profile.keywords;
+  if (STATIC) { let p; try { p = sessionStorage.getItem(UNLOCK_KEY) || localStorage.getItem(UNLOCK_KEY); } catch {} if (p && !(await unlock(p, !!localStorage.getItem(UNLOCK_KEY)))) { try { localStorage.removeItem(UNLOCK_KEY); sessionStorage.removeItem(UNLOCK_KEY); } catch {} } }
   state.hadEarlierRun = offers.some(o => o.firstSeen && (Date.now() - new Date(o.firstSeen)) > 36e5 * 30);
   $('#min-netto').textContent = meta.profile.salary.minNetto.toLocaleString('pl-PL');
   const last = meta.runs.map(r => r.finished).sort().pop();

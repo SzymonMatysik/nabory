@@ -112,6 +112,13 @@ a { color: inherit; }
 .cov .opt { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .cv-summary { font-size: 13px; color: var(--ink-2); margin-bottom: 8px; }
 
+/* Odblokowanie CV hasłem */
+.unlock { max-width: 420px; margin: 30px auto; display: grid; gap: 10px; }
+.unlock input[type=password] { font: 15px var(--sans); padding: 10px 12px; border: 1px solid var(--rule-strong); background: var(--paper); color: var(--ink); }
+.unlock-err { color: var(--accent); margin: 0; font-size: 13px; }
+.auto-note { font: italic 13.5px var(--serif); color: var(--mid); margin: -6px 0 8px; }
+.act-cv.auto { color: var(--ink-2); font-weight: 400; }
+
 /* Dane osobowe (tryb statyczny) i render PDF */
 .me { margin: 0 0 18px; }
 .me summary { cursor: pointer; font: italic 15px var(--serif); }
