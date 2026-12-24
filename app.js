@@ -221,7 +221,7 @@ function renderCvList() {
     <a class="cv-link" href="#cv/${encodeURIComponent(v.offerId)}" data-id="${esc(v.offerId)}">
       ${v.score != null ? `<span class="pct">${v.score}%</span>` : ''}<b>${esc(v.offerTitle)}</b>
       <small>${esc(v.employer)}${v.deadline ? ' · do ' + fmtDate(v.deadline) : ''}</small>
-    </a>`).join('') : '<p class="cv-summary"><i>Jeszcze brak. Wersje pojawią się po wygenerowaniu.</i></p>';
+    </a>`).join('') : `<p class="cv-summary"><i>${state.cv.locked ? 'Wpisz hasło, żeby zobaczyć wersje.' : 'Jeszcze brak. Kliknij „CV →” przy dowolnej ofercie.'}</i></p>`;
 }
 
 async function showCv(id) {
