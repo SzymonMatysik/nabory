@@ -339,6 +339,10 @@ async function refresh() {
 }
 
 $('#filters').addEventListener('input', render);
+$('#toggle-filters').addEventListener('click', e => {
+  const open = $('#filters').classList.toggle('open');
+  e.currentTarget.setAttribute('aria-expanded', open);
+});
 $('#q').addEventListener('input', render);
 $('#sort').addEventListener('change', render);
 if (STATIC) $('#refresh').remove(); else $('#refresh').addEventListener('click', refresh);
