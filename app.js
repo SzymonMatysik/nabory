@@ -152,10 +152,12 @@ function offerEl(o) {
   $('.offer-meta', li).innerHTML = parts.filter(Boolean).join(' · ');
   $('.offer-why', li).textContent = o.matched.length ? `Pasuje: ${o.matched.slice(0, 6).join(', ')}` : '';
   const src = $('.offer-source', li);
-  src.textContent = `${o.sector === 'public' ? 'Budżetowe' : 'Prywatne'} · ${SOURCE_NAMES[o.source] || o.source}`;
+  const also = [...new Set((o.alsoIn || []).map(x => SOURCE_NAMES[x.source] || x.source))];
+  src.textContent = `${o.sector === 'public' ? 'Budżetowe' : 'Prywatne'} · ${SOURCE_NAMES[o.source] || o.source}${also.length ? ` (też: ${also.join(', ')})` : ''}`;
   if (o.sector === 'private') src.classList.add('private');
 
-  if (state.cvIds.has(o.id)) { const c = $('.act-cv', li); c.hidden = false; c.href = `#cv/${encodeURIComponent(o.id)}`; }
+  const cvId = [o.id, ...(o.alsoIn || []).map(x => x.id)].find(id => state.cvIds.has(id));
+  if (cvId) { const c = $('.act-cv', li); c.hidden = false; c.href = `#cv/${encodeURIComponent(cvId)}`; }
   const save = $('.act-save', li), hide = $('.act-hide', li);
   if (o.mark === 'saved') { save.classList.add('on'); save.textContent = 'zapisane ★'; }
   if (o.mark === 'hidden') hide.textContent = 'przywróć';
