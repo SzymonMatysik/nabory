@@ -279,26 +279,24 @@ function showUnlock(main, id) {
     <h3>CV jest zabezpieczone hasłem</h3>
     <p class="cv-summary">Dane są zaszyfrowane i odszyfrowują się tylko w tej przeglądarce.</p>
     <input type="password" name="password" placeholder="Hasło" autocomplete="current-password" required>
-    <label class="act"><input type="checkbox" name="remember"> zapamiętaj na tym urządzeniu</label>
     <button class="btn">Otwórz</button>
     <p class="unlock-err" hidden>Złe hasło.</p>
   </form>`;
   const f = $('form', main);
   f.onsubmit = async e => {
     e.preventDefault();
-    const ok = await unlock(f.password.value, f.remember.checked);
+    const ok = await unlock(f.password.value);
     if (ok) showCv(id); else $('.unlock-err', main).hidden = false;
   };
 }
 
-async function unlock(password, remember) {
+async function unlock(password) {
   try {
     const enc = await fetch('data/cv.enc.json').then(r => r.json());
     const bundle = await decryptBundle(enc, password);
     state.cv = { base: bundle.base, versions: bundle.list, bundle, locked: false };
     state.keywords = bundle.keywords;
     state.cvIds = new Set(bundle.list.map(v => v.offerId));
-    try { (remember ? localStorage : sessionStorage).setItem(UNLOCK_KEY, password); } catch {}
     renderCvList(); render();
     return true;
   } catch { return false; }
@@ -333,6 +331,8 @@ async function downloadPdf(cv, offer, btn) {
     html2pdfLoading ??= new Promise((ok, fail) => {
       const s = document.createElement('script');
       s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+      s.integrity = 'sha384-Yv5O+t3uE3hunW8uyrbpPW3iw6/5/Y7HitWJBLgqfMoA36NogMmy+8wWZMpn3HWc';
+      s.crossOrigin = 'anonymous';
       s.onload = ok; s.onerror = fail; document.head.append(s);
     });
     await html2pdfLoading;
@@ -361,7 +361,8 @@ async function load() {
   Object.assign(SOURCE_NAMES, meta.sourceNames);
   state.cvIds = new Set(cv.versions.map(v => v.offerId));
   state.keywords = meta.profile.keywords;
-  if (STATIC) { let p; try { p = sessionStorage.getItem(UNLOCK_KEY) || localStorage.getItem(UNLOCK_KEY); } catch {} if (p && !(await unlock(p, !!localStorage.getItem(UNLOCK_KEY)))) { try { localStorage.removeItem(UNLOCK_KEY); sessionStorage.removeItem(UNLOCK_KEY); } catch {} } }
+  // Hasło nie jest nigdzie zapisywane (po zamknięciu karty trzeba wpisać je ponownie); sprzątamy stare wpisy.
+  if (STATIC) try { localStorage.removeItem(UNLOCK_KEY); sessionStorage.removeItem(UNLOCK_KEY); } catch {}
   state.hadEarlierRun = offers.some(o => o.firstSeen && (Date.now() - new Date(o.firstSeen)) > 36e5 * 30);
   $('#min-netto').textContent = meta.profile.salary.minNetto.toLocaleString('pl-PL');
   const last = meta.runs.map(r => r.finished).sort().pop();
