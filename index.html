@@ -21,13 +21,18 @@
 
   <!-- ZAKŁADKA: OFERTY -->
   <main id="view-oferty" class="wrap view">
-    <aside class="filters" id="filters">
-      <section>
-        <h4>Sektor</h4>
-        <label><input type="radio" name="sector" value="public" checked> Budżetowe <span class="n" data-n="sector-public"></span></label>
-        <label><input type="radio" name="sector" value="private"> Prywatne <span class="n" data-n="sector-private"></span></label>
-        <label><input type="radio" name="sector" value="all"> Wszystkie <span class="n" data-n="sector-all"></span></label>
+    <div class="summary">
+      <section class="due" aria-labelledby="due-h">
+        <h2 id="due-h">Wyślij teraz <small id="due-count"></small></h2>
+        <div id="due"></div>
       </section>
+      <section class="picks" aria-labelledby="picks-h">
+        <h2 id="picks-h">3 najlepsze <small id="picks-date"></small></h2>
+        <div id="picks"></div>
+      </section>
+    </div>
+
+    <aside class="filters" id="filters">
       <section>
         <h4>Kierunek</h4>
         <label><input type="checkbox" name="dir" value="fin-public" checked> Finanse i należności</label>
@@ -49,17 +54,22 @@
         <label class="range"><input type="range" id="f-score" min="0" max="80" step="5" value="25"> od <b id="f-score-v">25</b>%</label>
       </section>
       <section>
-        <h4>Źródło</h4>
-        <div id="f-sources"></div>
-      </section>
-      <section>
         <h4>Pokaż</h4>
         <label><input type="checkbox" id="f-saved"> tylko zapisane</label>
         <label><input type="checkbox" id="f-hidden"> także ukryte</label>
       </section>
+      <details class="sources">
+        <summary>Źródła <span class="n" id="sources-n"></span></summary>
+        <div id="f-sources"></div>
+      </details>
     </aside>
 
     <section class="results">
+      <div class="sectors" id="sectors" role="radiogroup" aria-label="Sektor">
+        <label><input type="radio" name="sector" value="public" checked><span>Budżetowe <b data-n="sector-public"></b></span></label>
+        <label><input type="radio" name="sector" value="private"><span>Prywatne <b data-n="sector-private"></b></span></label>
+        <label><input type="radio" name="sector" value="all"><span>Wszystkie <b data-n="sector-all"></b></span></label>
+      </div>
       <div class="searchbar">
         <input id="q" type="search" placeholder="Szukaj w wynikach: stanowisko, urząd, słowo z wymagań…" autocomplete="off">
         <select id="sort" aria-label="Sortowanie">
@@ -93,14 +103,16 @@
 
   <template id="tpl-offer">
     <li class="offer">
+      <div class="offer-date"></div>
+      <div class="offer-body">
       <div class="offer-head">
         <a class="offer-title" target="_blank" rel="noopener"></a>
-        <span class="score"></span>
+        <span class="score" title="dopasowanie do CV"></span>
       </div>
       <div class="offer-meta"></div>
       <div class="offer-why"></div>
+      <div class="offer-source"></div>
       <div class="offer-foot">
-        <span class="offer-source"></span>
         <span class="offer-actions">
           <a class="act act-cv" hidden>CV gotowe →</a>
           <button class="act act-details">szczegóły</button>
@@ -109,6 +121,7 @@
         </span>
       </div>
       <div class="offer-details" hidden></div>
+      </div>
     </li>
   </template>
 

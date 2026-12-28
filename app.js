@@ -4,6 +4,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 import { sheet, esc, rich } from './cv-render.js';
 import { autoVersion } from './cv-auto.js';
 import { decryptBundle } from './cv-crypto.js';
+import { endingSoon, whereToSend, daysLeft, localDate, isOpen } from './summary.js';
 const api = (p, o) => fetch(p, o).then(r => r.json());
 // Tryb statyczny (GitHub Pages): dane z plików JSON, oznaczenia i dane osobowe tylko w przeglądarce.
 const STATIC = document.documentElement.dataset.mode === 'static';
@@ -43,7 +44,12 @@ const PREFS_KEY = 'nabory-prefs';
 
 const fmtZl = n => n == null ? '' : n.toLocaleString('pl-PL') + ' zł';
 const fmtDate = d => d ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : '';
-const daysTo = d => Math.round((new Date(d + 'T23:59:59') - new Date()) / 864e5);
+const daysTo = d => daysLeft(d, localDate());
+const inDays = n => n <= 0 ? 'dziś' : n === 1 ? 'jutro' : `za ${n} dni`;
+const weekday = d => new Date(d + 'T12:00').toLocaleDateString('pl-PL', { weekday: 'long' });
+const salaryRange = o => o.salaryMin && o.salaryMax && o.salaryMin !== o.salaryMax ? `${o.salaryMin.toLocaleString('pl-PL')}–${fmtZl(o.salaryMax)}` : o.salaryMin ? `${o.salaryMax ? '' : 'od '}${fmtZl(o.salaryMin)}` : o.salaryMax ? `do ${fmtZl(o.salaryMax)}` : '';
+const hasId = (o, id) => o.id === id || o.alsoIn?.some(x => x.id === id);
+const cvIdOf = o => [o.id, ...(o.alsoIn || []).map(x => x.id)].find(id => state.cvIds.has(id));
 
 /* ---------- Routing zakładek ---------- */
 function route() {
@@ -113,10 +119,67 @@ const SORTS = {
   salary: (a, b) => (b.salaryMax ?? b.salaryMin ?? 0) - (a.salaryMax ?? a.salaryMin ?? 0),
 };
 
+/* ---------- Podsumowanie: terminy i 3 najlepsze ---------- */
+const DUE_LIMIT = 6;
+const howHtml = o => {
+  const { how, contact } = whereToSend(o);
+  return how ? `<p class="how">${esc(how)}</p>` : contact ? `<p class="how">Kontakt z ogłoszenia: ${esc(contact)}</p>` : '';
+};
+const sendLinks = o => {
+  const { link, form } = whereToSend(o), cvId = cvIdOf(o);
+  return `<div class="links"><a class="btn small" href="${esc(safeUrl(link))}" target="_blank" rel="noopener">${form ? 'Formularz' : 'Ogłoszenie'} ↗</a>
+    <a class="btn small ghost" href="#cv/${encodeURIComponent(cvId || o.id)}">${cvId ? 'CV gotowe' : 'CV'} →</a></div>`;
+};
+
+function renderDue() {
+  const all = endingSoon(state.offers);
+  const list = state.dueAll ? all : all.slice(0, DUE_LIMIT);
+  $('#due-count').textContent = all.length ? `terminy w ciągu 7 dni: ${all.length}` : '';
+  const days = Map.groupBy ? Map.groupBy(list, o => o.deadline) : list.reduce((m, o) => m.set(o.deadline, [...(m.get(o.deadline) || []), o]), new Map());
+  $('#due').innerHTML = !all.length ? '<p class="quiet">W ciągu 7 dni nie kończy się żaden pasujący nabór.</p>'
+    : [...days].map(([d, items]) => `<div class="day${daysTo(d) <= 2 ? ' urgent' : ''}">
+      <h3><b>${fmtDate(d)}</b> <span>${weekday(d)}</span> <em>${inDays(daysTo(d))}</em></h3>
+      <ul>${items.map(o => `<li>
+        <div class="due-text"><a class="due-title" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">${esc(o.title)}</a>
+        <p class="who">${o.sector === 'public' ? '<span class="tag">budżetowe</span> ' : ''}${esc(o.employer)}${o.note?.closesAt ? ` · <strong>do godz. ${esc(o.note.closesAt)}</strong>` : ''}${salaryRange(o) ? ` · ${salaryRange(o)} brutto` : ''}</p>
+        ${howHtml(o)}</div>${sendLinks(o)}</li>`).join('')}</ul></div>`).join('')
+      + (all.length > DUE_LIMIT ? `<button class="btn ghost more" aria-expanded="${!!state.dueAll}">${state.dueAll ? 'Pokaż mniej' : `Pokaż wszystkie (${all.length})`}</button>` : '');
+  const more = $('.more', $('#due'));
+  if (more) more.onclick = () => { state.dueAll = !state.dueAll; renderDue(); $('.more', $('#due')).focus({ preventScroll: state.dueAll }); };
+}
+
+function renderPicks() {
+  const box = $('#picks'), date = $('#picks-date');
+  date.textContent = '';
+  if (STATIC && state.cv.locked) {
+    if ($('form', box)) return; // nie kasuj wpisywanego hasła przy odświeżaniu listy
+    box.innerHTML = `<form class="picks-lock"><p>Wybór Claude'a z uzasadnieniem. Hasło jest to samo co do CV.</p>
+      <div><input type="password" name="password" aria-label="Hasło" placeholder="Hasło" autocomplete="current-password" required><button class="btn">Pokaż</button></div>
+      <p class="unlock-err" role="alert" hidden>Złe hasło.</p></form>`;
+    const f = $('form', box), b = $('button', f);
+    f.onsubmit = async e => {
+      e.preventDefault(); b.disabled = true; $('.unlock-err', f).hidden = true;
+      const ok = await unlock(f.password.value);
+      b.disabled = false;
+      if (!ok) { $('.unlock-err', f).hidden = false; f.password.select(); }
+    };
+    return;
+  }
+  const saved = state.cv.picks;
+  const picks = (saved?.picks || []).map(p => ({ ...p, o: state.offers.find(o => hasId(o, p.offerId)) || { ...p.offer, id: p.offerId } })).filter(p => isOpen(p.o) && p.o.mark !== 'hidden');
+  if (saved) date.textContent = `wybór z ${new Date(saved.createdAt).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })}`;
+  box.innerHTML = picks.length ? `<ol>${picks.map(({ o, why, risk }) => `<li>
+      <a class="due-title" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">${esc(o.title)}</a>
+      <p class="who">${esc(o.employer)}${o.deadline ? ` · <strong>do ${fmtDate(o.deadline)} (${inDays(daysTo(o.deadline))})</strong>` : ''}${salaryRange(o) ? ` · ${salaryRange(o)} brutto` : ''}</p>
+      <p>${esc(why)}</p>${risk ? `<p class="risk"><b>Uwaga:</b> ${esc(risk)}</p>` : ''}${howHtml(o) ? `<details><summary>Jak wysłać</summary>${howHtml(o)}</details>` : ''}${sendLinks(o)}</li>`).join('')}</ol>`
+    : '<p class="quiet">Brak aktualnego wyboru. Pojawi się po następnym „nabory”.</p>';
+}
+
 /* ---------- Lista ofert ---------- */
 function render() {
   const f = readFilters();
   savePrefs();
+  renderDue(); renderPicks();
   $('#f-score-v').textContent = f.minScore;
   const base = state.offers.filter(o => matches(o, f, true));
   $('[data-n=sector-public]').textContent = base.filter(o => o.sector === 'public').length;
@@ -128,6 +191,7 @@ function render() {
   const ol = $('#offers');
   ol.replaceChildren();
   if (!list.length) {
+    $('#status').textContent = '';
     ol.innerHTML = `<li class="empty">${state.offers.length ? 'Nic nie pasuje do filtrów. Spróbuj obniżyć próg dopasowania.' : 'Brak ofert w bazie. Kliknij „Odśwież oferty”.'}</li>`;
     return;
   }
@@ -152,13 +216,15 @@ function offerEl(o) {
 
   const parts = [esc(o.employer), esc(o.remote ? 'zdalnie' : o.location)];
   if (o.salaryMin || o.salaryMax) {
-    const s = o.salaryMin && o.salaryMax ? `${fmtZl(o.salaryMin)}–${fmtZl(o.salaryMax)}` : o.salaryMin ? `od ${fmtZl(o.salaryMin)}` : `do ${fmtZl(o.salaryMax)}`;
+    const s = salaryRange(o);
     parts.push(o.salaryOk === false ? `<span class="below" title="poniżej minimum">${s}</span>` : s + ' brutto');
   } else parts.push('<i>pensja nie podana</i>');
+  const dt = $('.offer-date', li);
   if (o.deadline) {
     const d = daysTo(o.deadline);
-    parts.push(d <= 5 ? `<span class="soon">do ${fmtDate(o.deadline)} (${d <= 0 ? 'dziś' : d + ' dni'})</span>` : `do ${fmtDate(o.deadline)}`);
-  }
+    dt.innerHTML = `<span class="vh">termin </span><b>${fmtDate(o.deadline)}</b> <small>${inDays(d)}</small>`;
+    dt.classList.toggle('soon', d <= 5);
+  } else dt.innerHTML = '<small>bez terminu</small>';
   $('.offer-meta', li).innerHTML = parts.filter(Boolean).join(' · ');
   $('.offer-why', li).textContent = o.matched.length ? `Pasuje: ${o.matched.slice(0, 6).join(', ')}` : '';
   const src = $('.offer-source', li);
@@ -166,7 +232,7 @@ function offerEl(o) {
   src.textContent = `${o.sector === 'public' ? 'Budżetowe' : 'Prywatne'} · ${SOURCE_NAMES[o.source] || o.source}${also.length ? ` (też: ${also.join(', ')})` : ''}`;
   if (o.sector === 'private') src.classList.add('private');
 
-  const cvId = [o.id, ...(o.alsoIn || []).map(x => x.id)].find(id => state.cvIds.has(id));
+  const cvId = cvIdOf(o);
   const c = $('.act-cv', li);
   if ($('#view-cv')) { c.hidden = false; c.href = `#cv/${encodeURIComponent(cvId || o.id)}`; c.textContent = cvId ? 'CV gotowe →' : 'CV →'; if (!cvId) c.classList.add('auto'); }
   const save = $('.act-save', li), hide = $('.act-hide', li);
@@ -206,6 +272,8 @@ function renderSources() {
   const counts = {};
   for (const o of state.offers) counts[o.source] = (counts[o.source] || 0) + 1;
   const box = $('#f-sources');
+  const bad = state.meta.runs.filter(r => r.error).length;
+  $('#sources-n').textContent = bad ? `błędy: ${bad}` : state.meta.runs.length;
   box.innerHTML = state.meta.runs.map(r => {
     const checked = !state.prefSources || state.prefSources.includes(r.source) ? 'checked' : '';
     const err = r.error ? ` title="Błąd: ${esc(r.error)}" style="color:var(--accent)"` : '';
@@ -294,7 +362,7 @@ async function unlock(password) {
   try {
     const enc = await fetch('data/cv.enc.json').then(r => r.json());
     const bundle = await decryptBundle(enc, password);
-    state.cv = { base: bundle.base, versions: bundle.list, bundle, locked: false };
+    state.cv = { base: bundle.base, versions: bundle.list, picks: bundle.picks, bundle, locked: false };
     state.keywords = bundle.keywords;
     state.cvIds = new Set(bundle.list.map(v => v.offerId));
     renderCvList(); render();
@@ -387,6 +455,7 @@ async function refresh() {
 }
 
 $('#filters').addEventListener('input', render);
+$('#sectors').addEventListener('input', render);
 $('#toggle-filters').addEventListener('click', e => {
   const open = $('#filters').classList.toggle('open');
   e.currentTarget.setAttribute('aria-expanded', open);
