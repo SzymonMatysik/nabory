@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>Nabory</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=243032beab">
 </head>
 <body>
   <header class="masthead">
@@ -22,9 +23,9 @@
   <!-- ZAKŁADKA: OFERTY -->
   <main id="view-oferty" class="wrap view">
     <div class="summary">
-      <section class="due" aria-labelledby="due-h">
+      <section class="due-box" aria-labelledby="due-h">
         <h2 id="due-h">Wyślij teraz <small id="due-count"></small></h2>
-        <div id="due"></div>
+        <div class="board" id="due"></div>
       </section>
       <section class="picks" aria-labelledby="picks-h">
         <h2 id="picks-h">3 najlepsze <small id="picks-date"></small></h2>
@@ -46,12 +47,12 @@
       </section>
       <section>
         <h4>Wynagrodzenie</h4>
-        <label><input type="checkbox" id="f-salary" checked> min. <span id="min-netto">4 500</span> zł netto</label>
+        <label><input type="checkbox" id="f-salary" checked> <span>min. <span id="min-netto">4 500</span> zł netto</span></label>
         <label><input type="checkbox" id="f-nosalary" checked> pokaż bez podanej kwoty</label>
       </section>
       <section>
         <h4>Dopasowanie</h4>
-        <label class="range"><input type="range" id="f-score" min="0" max="80" step="5" value="25"> od <b id="f-score-v">25</b>%</label>
+        <label class="range"><input type="range" id="f-score" min="0" max="80" step="5" value="25"> <span>od <b id="f-score-v">25</b>%</span></label>
       </section>
       <section>
         <h4>Pokaż</h4>
@@ -106,7 +107,7 @@
       <div class="offer-date"></div>
       <div class="offer-body">
       <div class="offer-head">
-        <a class="offer-title" target="_blank" rel="noopener"></a>
+        <a class="offer-title job-title" target="_blank" rel="noopener"></a>
         <span class="score" title="dopasowanie do CV"></span>
       </div>
       <div class="offer-meta"></div>
@@ -125,6 +126,6 @@
     </li>
   </template>
 
-  <script src="app.js" type="module"></script>
+  <script src="app.js?v=243032beab" type="module"></script>
 </body>
 </html>

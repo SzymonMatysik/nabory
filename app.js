@@ -1,10 +1,10 @@
 // Nabory: frontend (bez frameworka).
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-import { sheet, esc, rich } from './cv-render.js';
-import { autoVersion } from './cv-auto.js';
-import { decryptBundle } from './cv-crypto.js';
-import { endingSoon, whereToSend, daysLeft, localDate, isOpen } from './summary.js';
+import { sheet, esc, rich } from './cv-render.js?v=243032beab';
+import { autoVersion } from './cv-auto.js?v=243032beab';
+import { decryptBundle } from './cv-crypto.js?v=243032beab';
+import { endingSoon, whereToSend, daysLeft, localDate, isOpen } from './summary.js?v=243032beab';
 const api = (p, o) => fetch(p, o).then(r => r.json());
 // Tryb statyczny (GitHub Pages): dane z plików JSON, oznaczenia i dane osobowe tylko w przeglądarce.
 const STATIC = document.documentElement.dataset.mode === 'static';
@@ -120,7 +120,13 @@ const SORTS = {
 };
 
 /* ---------- Podsumowanie: terminy i 3 najlepsze ---------- */
-const DUE_LIMIT = 6;
+const DUE_LIMIT = 5;
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+// Słowa kluczowe są rdzeniami („faktur”): pokazujemy całe słowo znalezione w ogłoszeniu.
+const fullWords = o => {
+  const text = [o.title, o.requirements, o.duties, o.extra?.requiredText, o.extra?.optionalText].join(' ').toLowerCase();
+  return [...new Set(o.matched.map(s => text.match(new RegExp(s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\p{L}*', 'u'))?.[0] || s))];
+};
 const howHtml = o => {
   const { how, contact } = whereToSend(o);
   return how ? `<p class="how">${esc(how)}</p>` : contact ? `<p class="how">Kontakt z ogłoszenia: ${esc(contact)}</p>` : '';
@@ -140,9 +146,9 @@ function renderDue() {
     : [...days].map(([d, items]) => `<div class="day${daysTo(d) <= 2 ? ' urgent' : ''}">
       <h3><b>${fmtDate(d)}</b> <span>${weekday(d)}</span> <em>${inDays(daysTo(d))}</em></h3>
       <ul>${items.map(o => `<li>
-        <div class="due-text"><a class="due-title" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">${esc(o.title)}</a>
+        <div class="due-text"><a class="job-title" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">${esc(cap(o.title))}</a>
         <p class="who">${o.sector === 'public' ? '<span class="tag">budżetowe</span> ' : ''}${esc(o.employer)}${o.note?.closesAt ? ` · <strong>do godz. ${esc(o.note.closesAt)}</strong>` : ''}${salaryRange(o) ? ` · ${salaryRange(o)} brutto` : ''}</p>
-        ${howHtml(o)}</div>${sendLinks(o)}</li>`).join('')}</ul></div>`).join('')
+        </div>${howHtml(o) || '<p class="how"></p>'}${sendLinks(o)}</li>`).join('')}</ul></div>`).join('')
       + (all.length > DUE_LIMIT ? `<button class="btn ghost more" aria-expanded="${!!state.dueAll}">${state.dueAll ? 'Pokaż mniej' : `Pokaż wszystkie (${all.length})`}</button>` : '');
   const more = $('.more', $('#due'));
   if (more) more.onclick = () => { state.dueAll = !state.dueAll; renderDue(); $('.more', $('#due')).focus({ preventScroll: state.dueAll }); };
@@ -153,7 +159,7 @@ function renderPicks() {
   date.textContent = '';
   if (STATIC && state.cv.locked) {
     if ($('form', box)) return; // nie kasuj wpisywanego hasła przy odświeżaniu listy
-    box.innerHTML = `<form class="picks-lock"><p>Wybór Claude'a z uzasadnieniem. Hasło jest to samo co do CV.</p>
+    box.innerHTML = `<form class="picks-lock"><p>Wpisz hasło do CV, żeby zobaczyć wybrane oferty z uzasadnieniem.</p>
       <div><input type="password" name="password" aria-label="Hasło" placeholder="Hasło" autocomplete="current-password" required><button class="btn">Pokaż</button></div>
       <p class="unlock-err" role="alert" hidden>Złe hasło.</p></form>`;
     const f = $('form', box), b = $('button', f);
@@ -169,8 +175,9 @@ function renderPicks() {
   const picks = (saved?.picks || []).map(p => ({ ...p, o: state.offers.find(o => hasId(o, p.offerId)) || { ...p.offer, id: p.offerId } })).filter(p => isOpen(p.o) && p.o.mark !== 'hidden');
   if (saved) date.textContent = `wybór z ${new Date(saved.createdAt).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })}`;
   box.innerHTML = picks.length ? `<ol>${picks.map(({ o, why, risk }) => `<li>
-      <a class="due-title" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">${esc(o.title)}</a>
-      <p class="who">${esc(o.employer)}${o.deadline ? ` · <strong>do ${fmtDate(o.deadline)} (${inDays(daysTo(o.deadline))})</strong>` : ''}${salaryRange(o) ? ` · ${salaryRange(o)} brutto` : ''}</p>
+      <a class="job-title" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">${esc(cap(o.title))}</a>
+      ${o.deadline ? `<p class="due${daysTo(o.deadline) <= 5 ? ' soon' : ''}">do ${fmtDate(o.deadline)}, ${inDays(daysTo(o.deadline))}</p>` : ''}
+      <p class="who">${esc(o.employer)}${salaryRange(o) ? ` · ${salaryRange(o)} brutto` : ''}</p>
       <p>${esc(why)}</p>${risk ? `<p class="risk"><b>Uwaga:</b> ${esc(risk)}</p>` : ''}${howHtml(o) ? `<details><summary>Jak wysłać</summary>${howHtml(o)}</details>` : ''}${sendLinks(o)}</li>`).join('')}</ol>`
     : '<p class="quiet">Brak aktualnego wyboru. Pojawi się po następnym „nabory”.</p>';
 }
@@ -206,7 +213,7 @@ function offerEl(o) {
   li.dataset.id = o.id;
   if (o.mark === 'hidden') li.classList.add('is-hidden');
   const a = $('.offer-title', li);
-  a.textContent = o.title; a.href = safeUrl(o.url);
+  a.textContent = cap(o.title); a.href = safeUrl(o.url);
   const isNew = o.firstSeen && (Date.now() - new Date(o.firstSeen)) < 36e5 * 30 && state.hadEarlierRun;
   if (isNew) a.insertAdjacentHTML('beforeend', '<span class="badge-new">nowa</span>');
 
@@ -226,7 +233,7 @@ function offerEl(o) {
     dt.classList.toggle('soon', d <= 5);
   } else dt.innerHTML = '<small>bez terminu</small>';
   $('.offer-meta', li).innerHTML = parts.filter(Boolean).join(' · ');
-  $('.offer-why', li).textContent = o.matched.length ? `Pasuje: ${o.matched.slice(0, 6).join(', ')}` : '';
+  $('.offer-why', li).textContent = o.matched.length ? `Pasuje: ${fullWords(o).slice(0, 5).join(', ')}` : '';
   const src = $('.offer-source', li);
   const also = [...new Set((o.alsoIn || []).map(x => SOURCE_NAMES[x.source] || x.source))];
   src.textContent = `${o.sector === 'public' ? 'Budżetowe' : 'Prywatne'} · ${SOURCE_NAMES[o.source] || o.source}${also.length ? ` (też: ${also.join(', ')})` : ''}`;
@@ -287,7 +294,7 @@ function renderCvList() {
   $('#tab-count-cv').textContent = state.cv.versions.length || '';
   $('#cv-versions').innerHTML = state.cv.versions.length ? state.cv.versions.map(v => `
     <a class="cv-link" href="#cv/${encodeURIComponent(v.offerId)}" data-id="${esc(v.offerId)}">
-      ${v.score != null ? `<span class="pct">${v.score}%</span>` : ''}<b>${esc(v.offerTitle)}</b>
+      ${v.score != null ? `<span class="pct">${v.score}%</span>` : ''}<b>${esc(cap(v.offerTitle || ''))}</b>
       <small>${esc(v.employer)}${v.deadline ? ' · do ' + fmtDate(v.deadline) : ''}</small>
     </a>`).join('') : `<p class="cv-summary"><i>${state.cv.locked ? 'Wpisz hasło, żeby zobaczyć wersje.' : 'Jeszcze brak. Kliknij „CV →” przy dowolnej ofercie.'}</i></p>`;
 }
@@ -313,7 +320,7 @@ async function showCv(id) {
   const ICON = { met: '✓', partial: '~', missing: '✗' };
   main.innerHTML = `
     <div class="cv-toolbar">
-      <h2>${esc(v.offer.title)}</h2>
+      <h2>${esc(cap(v.offer.title))}</h2>
       <a class="btn ghost" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">Ogłoszenie ↗</a>
       <label class="act"><input type="checkbox" id="show-marks" checked> pokaż zmiany</label>
       ${pdfButton(id, v.auto)}
